@@ -4,13 +4,14 @@ namespace DorsetDigital\SSDeploy;
 
 use Symfony\Component\Yaml\Yaml;
 
-require_once __DIR__ . '/ProjectPath.php';
 use Symfony\Component\Process\Process;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 use Symfony\Component\Console\Formatter\OutputFormatter;
+
+require_once __DIR__ . '/ProjectPath.php';
 
 final class Application
 {
