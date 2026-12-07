@@ -5,6 +5,9 @@ namespace Deployer;
 require 'recipe/common.php';
 
 use Symfony\Component\Yaml\Yaml;
+use DorsetDigital\SSDeploy\ProjectPath;
+
+require_once dirname(__DIR__) . '/src/ProjectPath.php';
 
 $config = Yaml::parseFile(getenv('SSDEPLOY_CONFIG') ?: getcwd() . '/deploy.yml');
 $alias = getenv('SSDEPLOY_TARGET');
@@ -31,6 +34,7 @@ set('writable_dirs', $config['writable'] ?? []);
 set('keep_releases', $config['deployment']['keep_releases'] ?? 2);
 set('git_tty', false);
 
+$source = ProjectPath::resolve(getcwd(), $config);
 $excludes = $config['exclude'] ?? [];
 $ignoreFile = getcwd() . '/.deployignore';
 if (is_file($ignoreFile)) foreach (file($ignoreFile, FILE_IGNORE_NEW_LINES) as $line) {
@@ -71,8 +75,8 @@ task('git:check_clean', function () {
         throw new \RuntimeException('Working tree is not clean');
     }
 });
-task('deploy:rsync', function () use ($excludes, $server) {
-    $source = rtrim(getcwd(), '/') . '/';
+task('deploy:rsync', function () use ($excludes, $server, $source) {
+    $source = rtrim($source, '/') . '/';
     $destination = get('release_path');
     $ssh = ['ssh'];
     if ($configFile = getenv('SSDEPLOY_SSH_CONFIG')) array_push($ssh, '-F', $configFile);
