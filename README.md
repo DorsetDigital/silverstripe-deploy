@@ -183,6 +183,20 @@ The default stage is `staging`; only `staging` and `prod` are accepted. Deployme
 | `assets` | `enabled`, `image`, `command`, `output`, `files`, `show_output` | Per-site server-side Webpack build; `files` optionally lists release-relative files required during Node dependency installation. Defaults: `false`, `node:14`, `yarn webpack --config webpack.config.js`, `public/build`, `[]`. |
 | `deploy` | `before_symlink`, `after_symlink` | Arrays of remote shell commands executed relative to the release path. |
 
+### Deploying an application subdirectory
+
+For a monorepo, keep `deploy.yml` and `.deployignore` at the repository root and set:
+
+```yaml
+project:
+  name: Example CMS
+  path: cms
+```
+
+`project.path` defaults to `.`. It must resolve to a directory inside the project root. Only the contents of that directory are uploaded; remote releases, shared paths, Composer and remote hooks retain their normal layout. Git checks and local build commands still run from the configuration directory. All rsync exclusions, including anchored `.deployignore` patterns, are relative to the selected application directory.
+
+If the deployment package is installed in `cms/vendor`, run `cms/vendor/bin/ssdeploy deploy` from the repository root (rather than the generated root-vendor wrapper). The CLI locates Deployer in the root vendor directory first, then the selected application vendor directory.
+
 ### Shared files and directories
 
 Entries under `shared_dirs` and `shared_files` are automatically excluded from the rsync upload, regardless of the project's `.deployignore`. Exclusions are anchored at the project root (for example, `/public/assets/` and `/.env`) so unrelated paths are unaffected. Deployer continues to manage the links from each release to the existing shared storage. Shared paths must be relative paths within the project.
