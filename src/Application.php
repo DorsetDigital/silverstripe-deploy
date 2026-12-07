@@ -3,6 +3,8 @@ declare(strict_types=1);
 namespace DorsetDigital\SSDeploy;
 
 use Symfony\Component\Yaml\Yaml;
+
+require_once __DIR__ . '/ProjectPath.php';
 use Symfony\Component\Process\Process;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -119,6 +121,7 @@ SH,
 # https://github.com/DorsetDigital/silverstripe-deploy
 project:
   name: Example Project
+  # path: cms # Optional application directory relative to this configuration
 
 server:
   connection: ssm
@@ -345,6 +348,7 @@ IGNORE,
         $output->writeln('');
         $output->writeln('<info>You are about to ' . $esc($command) . ':</info>');
         $output->writeln('<comment>Project:</comment> ' . $esc((string) $config['project']['name']));
+        $output->writeln('<comment>Source:</comment> ' . $esc(ProjectPath::resolve($projectRoot, $config)));
         $output->writeln('<comment>Git branch:</comment> ' . $esc($branch));
         $stageRelevant = false;
         foreach (array_keys($targets) as $alias) {
@@ -400,6 +404,7 @@ IGNORE,
     private function validate(array $config, array $targets): void
     {
         if (empty($config['project']['name'])) throw new \RuntimeException('project.name required');
+        ProjectPath::resolve(getcwd(), $config);
         foreach (['deploy_path', 'staging_deploy_path', 'prod_deploy_path'] as $key) {
             if (array_key_exists($key, $config['server'] ?? [])) {
                 throw new \RuntimeException("server.$key is no longer supported; move deployment paths under hosts.<alias>.");
@@ -478,6 +483,7 @@ IGNORE,
     {
         $active = []; $pending = array_keys($targets); $failed = []; $done = [];
         $deployerBin = $projectRoot . '/vendor/bin/dep';
+        if (!is_file($deployerBin)) $deployerBin = ProjectPath::resolve($projectRoot, $config) . '/vendor/bin/dep';
         if (!is_file($deployerBin)) throw new \RuntimeException('Deployer binary missing: install package dependencies with Composer.');
 
         $palette = [36, 35, 33, 34, 32, 96, 95, 93, 94, 92];
