@@ -1,7 +1,13 @@
 #!/usr/bin/env php
 <?php
 declare(strict_types=1);
-$autoload = getcwd() . '/vendor/autoload.php';
+
+// Composer's binary proxy knows the correct autoloader even when the current
+// directory is a nested application with its own (unrelated) vendor directory.
+$autoload = $GLOBALS['_composer_autoload_path'] ?? null;
+if (!is_string($autoload) || !is_file($autoload)) {
+    $autoload = getcwd() . '/vendor/autoload.php';
+}
 if (!is_file($autoload)) {
     // Support direct checkout of the package as well as Composer installation.
     $autoload = dirname(__DIR__) . '/vendor/autoload.php';
@@ -11,4 +17,5 @@ if (!is_file($autoload)) {
     exit(1);
 }
 require $autoload;
-exit((new DorsetDigital\SSDeploy\Application(dirname(__DIR__)))->run($argv));
+$composerBinDir = $GLOBALS['_composer_bin_dir'] ?? dirname($autoload) . '/bin';
+exit((new DorsetDigital\SSDeploy\Application(dirname(__DIR__), $composerBinDir))->run($argv));

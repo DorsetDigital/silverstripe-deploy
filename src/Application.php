@@ -16,7 +16,10 @@ require_once __DIR__ . '/ProjectPath.php';
 final class Application
 {
     private array $temporary = [];
-    public function __construct(private readonly string $packageRoot) {}
+    public function __construct(
+        private readonly string $packageRoot,
+        private readonly ?string $composerBinDir = null
+    ) {}
 
     public function run(array $argv): int
     {
@@ -456,8 +459,9 @@ IGNORE,
     {
         $git = new Process(['git', '-C', $projectRoot, 'rev-parse', '--show-toplevel']);
         $git->run();
-        return $git->isSuccessful()
-            && realpath(trim($git->getOutput())) === realpath($projectRoot);
+        // Git accepts a directory anywhere inside the working tree. This is
+        // independent of the application/configuration directory used to deploy.
+        return $git->isSuccessful() && trim($git->getOutput()) !== '';
     }
 
     private function prepareLocalBuild(array $config, string $projectRoot): void
@@ -480,12 +484,26 @@ IGNORE,
         }
     }
 
+    /**
+     * Resolve Deployer from the same Composer installation as ssdeploy.
+     * Keep the original root/application fallbacks for direct invocations.
+     */
+    private function resolveDeployerBinary(string $projectRoot, array $config): string
+    {
+        if ($this->composerBinDir !== null) {
+            $binary = $this->composerBinDir . '/dep';
+            if (is_file($binary)) return $binary;
+        }
+        $binary = $projectRoot . '/vendor/bin/dep';
+        if (!is_file($binary)) $binary = ProjectPath::resolve($projectRoot, $config) . '/vendor/bin/dep';
+        if (!is_file($binary)) throw new \RuntimeException('Deployer binary missing: install package dependencies with Composer.');
+        return $binary;
+    }
+
     private function queue(string $action, array $targets, int $workers, string $configFile, array $transport, string $projectRoot, string $stage, bool $verbose, array $config): int
     {
         $active = []; $pending = array_keys($targets); $failed = []; $done = [];
-        $deployerBin = $projectRoot . '/vendor/bin/dep';
-        if (!is_file($deployerBin)) $deployerBin = ProjectPath::resolve($projectRoot, $config) . '/vendor/bin/dep';
-        if (!is_file($deployerBin)) throw new \RuntimeException('Deployer binary missing: install package dependencies with Composer.');
+        $deployerBin = $this->resolveDeployerBinary($projectRoot, $config);
 
         $palette = [36, 35, 33, 34, 32, 96, 95, 93, 94, 92];
         $colours = [];
