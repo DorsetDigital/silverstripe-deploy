@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace DorsetDigital\SSDeploy;
 
 use Symfony\Component\Yaml\Yaml;
+
 use Symfony\Component\Process\Process;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -10,10 +11,15 @@ use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+require_once __DIR__ . '/ProjectPath.php';
+
 final class Application
 {
     private array $temporary = [];
-    public function __construct(private readonly string $packageRoot) {}
+    public function __construct(
+        private readonly string $packageRoot,
+        private readonly ?string $composerBinDir = null
+    ) {}
 
     public function run(array $argv): int
     {
@@ -119,6 +125,7 @@ SH,
 # https://github.com/DorsetDigital/silverstripe-deploy
 project:
   name: Example Project
+  # path: cms # Optional application directory relative to this configuration
 
 server:
   connection: ssm
@@ -345,6 +352,7 @@ IGNORE,
         $output->writeln('');
         $output->writeln('<info>You are about to ' . $esc($command) . ':</info>');
         $output->writeln('<comment>Project:</comment> ' . $esc((string) $config['project']['name']));
+        $output->writeln('<comment>Source:</comment> ' . $esc(ProjectPath::resolve($projectRoot, $config)));
         $output->writeln('<comment>Git branch:</comment> ' . $esc($branch));
         $stageRelevant = false;
         foreach (array_keys($targets) as $alias) {
@@ -400,6 +408,7 @@ IGNORE,
     private function validate(array $config, array $targets): void
     {
         if (empty($config['project']['name'])) throw new \RuntimeException('project.name required');
+        ProjectPath::resolve(getcwd(), $config);
         foreach (['deploy_path', 'staging_deploy_path', 'prod_deploy_path'] as $key) {
             if (array_key_exists($key, $config['server'] ?? [])) {
                 throw new \RuntimeException("server.$key is no longer supported; move deployment paths under hosts.<alias>.");
@@ -450,8 +459,9 @@ IGNORE,
     {
         $git = new Process(['git', '-C', $projectRoot, 'rev-parse', '--show-toplevel']);
         $git->run();
-        return $git->isSuccessful()
-            && realpath(trim($git->getOutput())) === realpath($projectRoot);
+        // Git accepts a directory anywhere inside the working tree. This is
+        // independent of the application/configuration directory used to deploy.
+        return $git->isSuccessful() && trim($git->getOutput()) !== '';
     }
 
     private function prepareLocalBuild(array $config, string $projectRoot): void
@@ -474,11 +484,26 @@ IGNORE,
         }
     }
 
+    /**
+     * Resolve Deployer from the same Composer installation as ssdeploy.
+     * Keep the original root/application fallbacks for direct invocations.
+     */
+    private function resolveDeployerBinary(string $projectRoot, array $config): string
+    {
+        if ($this->composerBinDir !== null) {
+            $binary = $this->composerBinDir . '/dep';
+            if (is_file($binary)) return $binary;
+        }
+        $binary = $projectRoot . '/vendor/bin/dep';
+        if (!is_file($binary)) $binary = ProjectPath::resolve($projectRoot, $config) . '/vendor/bin/dep';
+        if (!is_file($binary)) throw new \RuntimeException('Deployer binary missing: install package dependencies with Composer.');
+        return $binary;
+    }
+
     private function queue(string $action, array $targets, int $workers, string $configFile, array $transport, string $projectRoot, string $stage, bool $verbose, array $config): int
     {
         $active = []; $pending = array_keys($targets); $failed = []; $done = [];
-        $deployerBin = $projectRoot . '/vendor/bin/dep';
-        if (!is_file($deployerBin)) throw new \RuntimeException('Deployer binary missing: install package dependencies with Composer.');
+        $deployerBin = $this->resolveDeployerBinary($projectRoot, $config);
 
         $palette = [36, 35, 33, 34, 32, 96, 95, 93, 94, 92];
         $colours = [];

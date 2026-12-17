@@ -183,6 +183,20 @@ The default stage is `staging`; only `staging` and `prod` are accepted. Deployme
 | `assets` | `enabled`, `image`, `command`, `output`, `files`, `show_output` | Per-site server-side Webpack build; `files` optionally lists release-relative files required during Node dependency installation. Defaults: `false`, `node:14`, `yarn webpack --config webpack.config.js`, `public/build`, `[]`. |
 | `deploy` | `before_symlink`, `after_symlink` | Arrays of remote shell commands executed relative to the release path. |
 
+### Deploying an application subdirectory
+
+For a monorepo, keep `deploy.yml` and `.deployignore` at the repository root and set:
+
+```yaml
+project:
+  name: Example CMS
+  path: cms
+```
+
+`project.path` defaults to `.`. It must resolve to a directory inside the project root. Only the contents of that directory are uploaded; remote releases, shared paths, Composer and remote hooks retain their normal layout. Git checks cover the enclosing working tree (if any), and local build commands still run from the configuration directory. All rsync exclusions, including anchored `.deployignore` patterns, are relative to the selected application directory.
+
+If the deployment package is installed in `cms/vendor`, run `cms/vendor/bin/ssdeploy deploy` from the repository root (rather than the generated root-vendor wrapper). The CLI uses the Composer installation that supplied the binary proxy, falling back to the root and selected application vendor directories for direct invocations.
+
 ### Shared files and directories
 
 Entries under `shared_dirs` and `shared_files` are automatically excluded from the rsync upload, regardless of the project's `.deployignore`. Exclusions are anchored at the project root (for example, `/public/assets/` and `/.env`) so unrelated paths are unaffected. Deployer continues to manage the links from each release to the existing shared storage. Shared paths must be relative paths within the project.
@@ -218,7 +232,26 @@ The optional `assets.files` list specifies files already present in the deployed
 
 These two kinds of build can coexist. To avoid unnecessary work, only enable the build stages your project needs. Server-side assets are currently designed for Yarn with a lockfile, not npm-only installations.
 
-### Commands and safeguards
+#### Separate deployments in a monorepo
+
+Install the module once at the repository root. Each application can have its
+own `deploy.yml`, `.deployignore` and executable `deploy` wrapper, with no
+`project.path` required (the source defaults to that application's directory):
+
+```bash
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+exec ../vendor/bin/ssdeploy deploy "$@"
+```
+
+For this layout the parent Composer binary proxy supplies the tool's autoloader
+and Deployer binary. No vendor symlink or duplicate Composer installation is
+needed. Configuration, excludes, local builds and uploads still use the
+application directory; the Git safety check covers the enclosing repository.
+Keep deployment-specific secrets and local-only configuration out of Git.
+
+## Commands and safeguards
 
 ```shell
 vendor/bin/ssdeploy check
@@ -231,7 +264,7 @@ vendor/bin/ssdeploy rollback test-site --stage=prod
 vendor/bin/ssdeploy unlock test-site customer-one
 ```
 
-`--dry-run` only shows the selection summary: it does not connect or simulate remote tasks. `--yes` suppresses the confirmation prompt. With a Git repository at the project root, deployments check that the working tree is clean before local builds. An individual failed deployment does not stop other queued sites; completed releases are not automatically rolled back. Batch rollback is unsupported.
+`--dry-run` only shows the selection summary: it does not connect or simulate remote tasks. `--yes` suppresses the confirmation prompt. When the configuration directory is inside a Git working tree, deployments check that the working tree is clean before local builds. An individual failed deployment does not stop other queued sites; completed releases are not automatically rolled back. Batch rollback is unsupported.
 
 ## Deployment progress and failure logs
 

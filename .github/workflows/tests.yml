@@ -1,0 +1,15 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: php -d zend.assertions=1 -d assert.exception=1 tests/configuration.php
+      - run: php tests/subdirectory.php
+      - run: node --test tests/load-env.test.cjs
